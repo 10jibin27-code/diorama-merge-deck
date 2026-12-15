@@ -1,0 +1,28 @@
+{
+  "name": "diorama-merge-deck",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A안 프로토타입 — 덱빌딩 × 운빨 머지 3D 디오라마 (Balatro + 운빨존많겜 + 9 Kings 하이브리드)",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5177",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4177",
+    "sim": "esbuild scripts/sim.ts --bundle --platform=node --format=cjs --outfile=.sim/sim.cjs --log-level=warning && node .sim/sim.cjs"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.160.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.160.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}
