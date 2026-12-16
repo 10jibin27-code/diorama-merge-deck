@@ -6,6 +6,7 @@ import * as engine from './game/engine';
 import { computeSynergy } from './game/synergy';
 import { Diorama } from './three/Diorama';
 import { synth } from './audio/synth';
+import AdSlot from './components/AdSlot';
 import './styles.css';
 
 const ICON: Record<Family, string> = {
@@ -515,6 +516,10 @@ export default function App() {
               게임 시작 ▶
             </button>
             <p className="seed">시드 {state.seed} · 15웨이브 · 매 5웨이브 보스</p>
+            <p className="legal">
+              <a href="/privacy.html">개인정보처리방침</a>
+            </p>
+            <AdSlot className="ad-slot-start" />
           </div>
         </div>
       )}
@@ -544,6 +549,7 @@ export default function App() {
             <button className="btn primary" onClick={restart}>
               다시 도전
             </button>
+            <AdSlot className="ad-slot-end" />
           </div>
         </div>
       )}
