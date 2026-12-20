@@ -19,6 +19,16 @@ interface UnitNode {
   lastCd: number;
   attackAt: number;
   bobSeed: number;
+  // 매 프레임 getObjectByName 트리 탐색을 피하려고 생성 시 한 번만 찾아 둔다
+  halo: THREE.Object3D | undefined;
+  core: THREE.Object3D | undefined;
+  wisps: THREE.Object3D | undefined;
+}
+
+interface EnemyNode {
+  group: THREE.Group;
+  shellMat: THREE.MeshStandardMaterial | undefined;
+  aura: THREE.Object3D | undefined;
 }
 
 interface Floater {
@@ -61,8 +71,18 @@ export class Diorama {
   private projRoot = new THREE.Group();
   private fxRoot = new THREE.Group();
   private unitNodes = new Map<number, UnitNode>();
-  private enemyNodes = new Map<number, THREE.Group>();
+  private enemyNodes = new Map<number, EnemyNode>();
   private projNodes = new Map<number, THREE.Mesh>();
+  // 프레임 재사용 버퍼·풀 — 렌더 루프에서 new를 하지 않는다
+  private seenUnits = new Set<number>();
+  private seenEnemies = new Set<number>();
+  private seenProj = new Set<number>();
+  private projPool: THREE.Mesh[] = [];
+  private projGeoSmall = new THREE.SphereGeometry(0.11, 8, 6);
+  private projGeoBig = new THREE.SphereGeometry(0.16, 8, 6);
+  private projMats = new Map<Family, THREE.MeshBasicMaterial>();
+  private pickTargets: THREE.Object3D[] = [];
+  private coreCrystal: THREE.Object3D | null = null;
   private floaters: Floater[] = [];
   private rings: RingFx[] = [];
   private particles!: ParticleField;
@@ -295,6 +315,7 @@ export class Diorama {
       this.island.add(ring);
       this.tileRings.push(ring);
     }
+    this.pickTargets = [...this.tileTops, ...this.tiles];
   }
 
   private buildDecor() {
@@ -376,6 +397,7 @@ export class Diorama {
     core.position.set(0, 0.35, 4.6);
     core.name = 'coreCrystal';
     this.island.add(core);
+    this.coreCrystal = core;
   }
 
   private buildCauseway() {
@@ -627,8 +649,7 @@ export class Diorama {
     this.time += dt;
 
     this.island.position.y = Math.sin(this.time * 0.55) * 0.07;
-    const core = this.island.getObjectByName('coreCrystal');
-    if (core) core.rotation.y += dt * 0.6;
+    if (this.coreCrystal) this.coreCrystal.rotation.y += dt * 0.6;
 
     this.syncUnits(state, dt);
     this.syncEnemies(state, dt);
@@ -653,7 +674,8 @@ export class Diorama {
   }
 
   private syncUnits(state: GameState, dt: number) {
-    const seen = new Set<number>();
+    const seen = this.seenUnits;
+    seen.clear();
     for (let slot = 0; slot < 9; slot += 1) {
       const unit = state.board[slot];
       if (!unit) continue;
@@ -669,6 +691,7 @@ export class Diorama {
         group.position.set(p.x, 0.66, p.z);
         group.userData.slot = slot;
         this.unitRoot.add(group);
+        const body = group.userData.body as THREE.Group | undefined;
         node = {
           group,
           unitId: unit.id,
@@ -677,6 +700,9 @@ export class Diorama {
           lastCd: 1,
           attackAt: -10,
           bobSeed: Math.random() * 6.28,
+          halo: group.getObjectByName('tierHalo'),
+          core: body?.getObjectByName('core'),
+          wisps: body?.getObjectByName('wisps'),
         };
         this.unitNodes.set(unit.id, node);
       }
@@ -695,17 +721,12 @@ export class Diorama {
       node.group.scale.setScalar(1 + punch * 0.11);
       node.group.rotation.x = -punch * 0.16;
 
-      const halo = node.group.getObjectByName('tierHalo');
-      if (halo) halo.rotation.z += dt * 1.4;
-      const body = node.group.userData.body as THREE.Group | undefined;
-      if (body) {
-        const core = body.getObjectByName('core');
-        if (core) core.rotation.y += dt * 2.2;
-        const wisps = body.getObjectByName('wisps');
-        if (wisps) wisps.rotation.y += dt * 1.8;
-      }
+      if (node.halo) node.halo.rotation.z += dt * 1.4;
+      if (node.core) node.core.rotation.y += dt * 2.2;
+      if (node.wisps) node.wisps.rotation.y += dt * 1.8;
     }
-    for (const [id, node] of [...this.unitNodes.entries()]) {
+    // Map 순회 중 현재 항목 delete는 명세상 안전 — 복사 배열을 만들지 않는다
+    for (const [id, node] of this.unitNodes) {
       if (!seen.has(id)) {
         this.unitRoot.remove(node.group);
         disposeObject(node.group);
@@ -715,52 +736,65 @@ export class Diorama {
   }
 
   private syncEnemies(state: GameState, dt: number) {
-    const seen = new Set<number>();
+    const seen = this.seenEnemies;
+    seen.clear();
+    const auraScale = 1 + Math.sin(this.time * 3) * 0.06;
     for (const enemy of state.enemies) {
       seen.add(enemy.id);
       let node = this.enemyNodes.get(enemy.id);
       if (!node) {
-        node = makeEnemy(enemy.kind);
-        node.userData.enemyId = enemy.id;
-        this.enemyRoot.add(node);
+        const group = makeEnemy(enemy.kind);
+        group.userData.enemyId = enemy.id;
+        this.enemyRoot.add(group);
+        const shell = group.getObjectByName('shell') as THREE.Mesh | undefined;
+        node = {
+          group,
+          shellMat: shell ? (shell.material as THREE.MeshStandardMaterial) : undefined,
+          aura: group.getObjectByName('aura'),
+        };
+        if (node.shellMat) node.shellMat.emissive.setHex(0xffffff);
         this.enemyNodes.set(enemy.id, node);
       }
       const bob = Math.sin(this.time * 6 + enemy.id) * 0.06;
-      node.position.set(enemy.x, 0.34 + bob, enemy.z);
-      node.rotation.y = Math.PI + Math.sin(this.time * 4 + enemy.id) * 0.08;
-      const shell = node.getObjectByName('shell') as THREE.Mesh | undefined;
-      if (shell) {
-        const m = shell.material as THREE.MeshStandardMaterial;
-        m.emissive.setHex(0xffffff);
-        m.emissiveIntensity = Math.max(0, enemy.hitFlash) * 1.6;
-      }
-      const aura = node.getObjectByName('aura');
-      if (aura) {
-        aura.rotation.z += dt * 1.6;
-        const s = 1 + Math.sin(this.time * 3) * 0.06;
-        aura.scale.setScalar(s);
+      node.group.position.set(enemy.x, 0.34 + bob, enemy.z);
+      node.group.rotation.y = Math.PI + Math.sin(this.time * 4 + enemy.id) * 0.08;
+      if (node.shellMat) node.shellMat.emissiveIntensity = Math.max(0, enemy.hitFlash) * 1.6;
+      if (node.aura) {
+        node.aura.rotation.z += dt * 1.6;
+        node.aura.scale.setScalar(auraScale);
       }
     }
-    for (const [id, node] of [...this.enemyNodes.entries()]) {
+    for (const [id, node] of this.enemyNodes) {
       if (!seen.has(id)) {
-        this.enemyRoot.remove(node);
-        disposeObject(node);
+        this.enemyRoot.remove(node.group);
+        disposeObject(node.group);
         this.enemyNodes.delete(id);
       }
     }
   }
 
+  private projMaterial(family: Family): THREE.MeshBasicMaterial {
+    let m = this.projMats.get(family);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color: FAMILIES[family].color, transparent: true, opacity: 0.95 });
+      this.projMats.set(family, m);
+    }
+    return m;
+  }
+
   private syncProjectiles(state: GameState) {
-    const seen = new Set<number>();
+    const seen = this.seenProj;
+    seen.clear();
     for (const p of state.projectiles) {
       seen.add(p.id);
       let mesh = this.projNodes.get(p.id);
       if (!mesh) {
-        mesh = new THREE.Mesh(
-          new THREE.SphereGeometry(p.family === 'arcane' ? 0.16 : 0.11, 8, 6),
-          new THREE.MeshBasicMaterial({ color: FAMILIES[p.family].color, transparent: true, opacity: 0.95 }),
-        );
-        this.projRoot.add(mesh);
+        // 공유 지오메트리·계열별 공유 머티리얼 + 메시 풀 — 발사마다 GPU 버퍼를 새로 올리지 않는다
+        mesh = this.projPool.pop() ?? new THREE.Mesh(this.projGeoSmall, this.projMaterial(p.family));
+        mesh.geometry = p.family === 'arcane' ? this.projGeoBig : this.projGeoSmall;
+        mesh.material = this.projMaterial(p.family);
+        mesh.visible = true;
+        if (!mesh.parent) this.projRoot.add(mesh);
         this.projNodes.set(p.id, mesh);
       }
       const k = Math.min(1, p.t / Math.max(0.001, p.travel));
@@ -770,11 +804,10 @@ export class Diorama {
       const s = 1 + Math.sin(this.time * 30 + p.id) * 0.15;
       mesh.scale.setScalar(s);
     }
-    for (const [id, mesh] of [...this.projNodes.entries()]) {
+    for (const [id, mesh] of this.projNodes) {
       if (!seen.has(id)) {
-        this.projRoot.remove(mesh);
-        mesh.geometry.dispose();
-        (mesh.material as THREE.Material).dispose();
+        mesh.visible = false;
+        this.projPool.push(mesh);
         this.projNodes.delete(id);
       }
     }
@@ -867,7 +900,7 @@ export class Diorama {
 
   private pick(): number | null {
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const tileHits = this.raycaster.intersectObjects([...this.tileTops, ...this.tiles], false);
+    const tileHits = this.raycaster.intersectObjects(this.pickTargets, false);
     if (tileHits.length > 0) return tileHits[0].object.userData.slot as number;
     const unitHits = this.raycaster.intersectObjects(this.unitRoot.children, true);
     if (unitHits.length > 0) {
@@ -962,6 +995,7 @@ class ParticleField {
   private data: { vx: number; vy: number; vz: number; life: number; max: number; r: number; g: number; b: number }[] = [];
   private cursor = 0;
   private count = 700;
+  private tmpColor = new THREE.Color();
 
   constructor(parent: THREE.Object3D) {
     const geo = new THREE.BufferGeometry();
@@ -988,7 +1022,7 @@ class ParticleField {
   }
 
   burst(x: number, y: number, z: number, color: number, count: number, power: number) {
-    const c = new THREE.Color(color);
+    const c = this.tmpColor.setHex(color);
     for (let i = 0; i < count; i += 1) {
       const idx = this.cursor % this.count;
       this.cursor += 1;
