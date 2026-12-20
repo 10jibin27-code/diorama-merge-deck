@@ -105,6 +105,13 @@ export class Diorama {
   private modelSources = new Map<string, string>();
   private unitModelCache = new Map<string, THREE.Object3D>();
   private disposed = false;
+  private keyLight: THREE.DirectionalLight | null = null;
+  private crystalLights: THREE.PointLight[] = [];
+  /** 'low' = 그림자 1024·PCF, 크리스탈 라이트 끔, pixelRatio ≤1.5, 파티클 절반 */
+  quality: 'high' | 'low' = 'high';
+  private perfFrames = 0;
+  private perfTime = 0;
+  private perfChecked = false;
   /** 연출 전용 결정론 RNG — 게임 RNG 상태를 건드리지 않고, 같은 판은 같은 연출로 재현된다 */
   private fx: Rng = createRng(0xd10a3a);
 
@@ -151,6 +158,38 @@ export class Diorama {
     this.renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
     window.addEventListener('resize', this.resize);
     this.resize();
+
+    // ?quality=low|high 로 강제 가능(QA). 아니면 저사양 기기는 처음부터 low, 나머지는 첫 프레임 측정 후 자동 판단
+    const forced = new URLSearchParams(window.location.search).get('quality');
+    if (forced === 'low' || forced === 'high') this.perfChecked = true;
+    if (forced === 'low' || (forced !== 'high' && isLowEndDevice())) this.setQuality('low');
+  }
+
+  /** 저사양 모드 전환 — 한 번 low로 내려가면 세션 동안 유지한다 */
+  setQuality(q: 'high' | 'low') {
+    if (q === this.quality || q === 'high') return;
+    this.quality = q;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    if (this.keyLight) {
+      this.keyLight.shadow.mapSize.set(1024, 1024);
+      this.keyLight.shadow.map?.dispose();
+      this.keyLight.shadow.map = null;
+    }
+    for (const l of this.crystalLights) l.visible = false;
+    this.particles.budget = 0.5;
+    this.resize();
+  }
+
+  /** 워밍업 60프레임 이후 180프레임 평균이 45fps 미만이면 low로 내린다 */
+  private measurePerf(dtRaw: number) {
+    if (this.perfChecked) return;
+    this.perfFrames += 1;
+    if (this.perfFrames <= 60) return;
+    this.perfTime += dtRaw;
+    if (this.perfFrames < 240) return;
+    this.perfChecked = true;
+    if (this.perfTime / 180 > 1 / 45) this.setQuality('low');
   }
 
   // ── 무대 ────────────────────────────────────────────────────
@@ -212,6 +251,7 @@ export class Diorama {
     key.shadow.bias = -0.0012;
     key.shadow.normalBias = 0.02;
     this.scene.add(key);
+    this.keyLight = key;
 
     const rim = new THREE.DirectionalLight(0x7ea8ff, 1.1);
     rim.position.set(-10, 8, -12);
@@ -375,6 +415,7 @@ export class Diorama {
       const light = new THREE.PointLight(0x9d7bff, 6, 6, 2);
       light.position.set(x, 1.2, z);
       this.island.add(light);
+      this.crystalLights.push(light);
     }
 
     for (let i = 0; i < 9; i += 1) {
@@ -652,6 +693,7 @@ export class Diorama {
     if (this.disposed) return;
     const dt = Math.min(dtRaw, 0.05);
     this.time += dt;
+    this.measurePerf(dtRaw);
 
     // 섬이 출렁일 때 유닛·적·투사체도 같은 높이로 따라가야 타일에서 뜨거나 파묻히지 않는다
     const islandY = Math.sin(this.time * 0.55) * 0.07;
@@ -988,6 +1030,13 @@ export class Diorama {
   }
 }
 
+function isLowEndDevice(): boolean {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const cores = nav.hardwareConcurrency ?? 8;
+  const mem = nav.deviceMemory ?? 8;
+  return cores <= 4 || mem <= 4;
+}
+
 function disposeObject(root: THREE.Object3D) {
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -1007,6 +1056,8 @@ class ParticleField {
   private cursor = 0;
   private count = 700;
   private tmpColor = new THREE.Color();
+  /** 저사양 모드에서 0.5 — 버스트당 파티클 수 배율 */
+  budget = 1;
 
   private fx: Rng;
 
@@ -1037,7 +1088,8 @@ class ParticleField {
 
   burst(x: number, y: number, z: number, color: number, count: number, power: number) {
     const c = this.tmpColor.setHex(color);
-    for (let i = 0; i < count; i += 1) {
+    const n = Math.max(1, Math.round(count * this.budget));
+    for (let i = 0; i < n; i += 1) {
       const idx = this.cursor % this.count;
       this.cursor += 1;
       const d = this.data[idx];
