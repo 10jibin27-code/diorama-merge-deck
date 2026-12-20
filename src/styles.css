@@ -1072,9 +1072,34 @@ button {
     text-align: center;
   }
   .unit-card {
+    /* 세로 화면: 보드 타일을 가리지 않게 독 바로 위 한 줄 띠로 */
+    left: calc(10px + env(safe-area-inset-left, 0px));
     right: calc(10px + env(safe-area-inset-right, 0px));
     bottom: calc(222px + env(safe-area-inset-bottom, 0px));
-    width: 176px;
+    width: auto;
+    padding: 6px 8px 6px 12px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    column-gap: 10px;
+  }
+  .unit-card-head em {
+    margin-left: 4px;
+  }
+  .unit-card-body {
+    margin-top: 0;
+    grid-template-columns: auto auto auto auto;
+    justify-content: center;
+  }
+  .unit-card .unit-card-actions {
+    margin-top: 0;
+  }
+  .unit-card-actions .mini-hint {
+    display: none;
+  }
+  .unit-card-foot {
+    grid-column: 1 / -1;
+    margin-top: 2px;
   }
   /* 유닛 카드와 토스트가 같은 줄에 겹치므로 카드가 열려 있는 동안 토스트를 숨긴다 */
   .app:has(.unit-card) .toast {
