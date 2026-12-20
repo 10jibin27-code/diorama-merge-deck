@@ -434,8 +434,9 @@ export class Diorama {
   private buildFloaters() {
     for (let i = 0; i < 26; i += 1) {
       const canvas = document.createElement('canvas');
-      canvas.width = 320;
-      canvas.height = 160;
+      // 4:1 캔버스 — 'WAVE CLEAR'·'OVERDRIVE' 같은 긴 문구가 잘리지 않게 가로 여유를 둔다
+      canvas.width = 512;
+      canvas.height = 128;
       const ctx = canvas.getContext('2d');
       if (!ctx) continue;
       const texture = new THREE.CanvasTexture(canvas);
@@ -444,7 +445,7 @@ export class Diorama {
         new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }),
       );
       sprite.visible = false;
-      sprite.scale.set(2.4, 1.2, 1);
+      sprite.scale.set(4.8, 1.2, 1);
       sprite.renderOrder = 20;
       this.fxRoot.add(sprite);
       this.floaters.push({ sprite, canvas, ctx, texture, life: 0, maxLife: 1, vy: 1, active: false });
@@ -471,10 +472,19 @@ export class Diorama {
     f.maxLife = big ? 1.1 : 0.8;
     f.vy = big ? 2.2 : 1.7;
     f.ctx.clearRect(0, 0, f.canvas.width, f.canvas.height);
-    f.ctx.font = `bold ${big ? 92 : 66}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+    const lineWidth = big ? 10 : 7;
+    let size = big ? 74 : 53;
+    f.ctx.font = `bold ${size}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+    // 캔버스 폭을 넘는 문구는 글자 크기를 줄여 맞춘다(외곽선 두께만큼 여백)
+    const maxWidth = f.canvas.width - lineWidth * 2;
+    const measured = f.ctx.measureText(text).width;
+    if (measured > maxWidth) {
+      size = Math.floor((size * maxWidth) / measured);
+      f.ctx.font = `bold ${size}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+    }
     f.ctx.textAlign = 'center';
     f.ctx.textBaseline = 'middle';
-    f.ctx.lineWidth = big ? 12 : 9;
+    f.ctx.lineWidth = lineWidth;
     f.ctx.strokeStyle = 'rgba(6,4,16,0.92)';
     f.ctx.strokeText(text, f.canvas.width / 2, f.canvas.height / 2);
     f.ctx.fillStyle = color;
@@ -482,7 +492,7 @@ export class Diorama {
     f.texture.needsUpdate = true;
     f.sprite.position.set(x, y, z);
     f.sprite.material.opacity = 1;
-    f.sprite.scale.set(big ? 3.2 : 2.3, big ? 1.6 : 1.15, 1);
+    f.sprite.scale.set(big ? 6.4 : 4.6, big ? 1.6 : 1.15, 1);
     f.sprite.visible = true;
   }
 
