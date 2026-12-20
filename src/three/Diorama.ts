@@ -11,6 +11,8 @@ import { makeEnemy, makeUnit, unitAssetKey } from './procModels';
 
 const TILE_SIZE = 1.95;
 const TILE_GAP = 0.12;
+/** 타일 윗면(0.635) 바로 위 — 유닛 받침 바닥 높이 */
+const UNIT_BASE_Y = 0.645;
 
 interface UnitNode {
   group: THREE.Group;
@@ -651,7 +653,12 @@ export class Diorama {
     const dt = Math.min(dtRaw, 0.05);
     this.time += dt;
 
-    this.island.position.y = Math.sin(this.time * 0.55) * 0.07;
+    // 섬이 출렁일 때 유닛·적·투사체도 같은 높이로 따라가야 타일에서 뜨거나 파묻히지 않는다
+    const islandY = Math.sin(this.time * 0.55) * 0.07;
+    this.island.position.y = islandY;
+    this.unitRoot.position.y = islandY;
+    this.enemyRoot.position.y = islandY;
+    this.projRoot.position.y = islandY;
     if (this.coreCrystal) this.coreCrystal.rotation.y += dt * 0.6;
 
     this.syncUnits(state, dt);
@@ -691,7 +698,7 @@ export class Diorama {
         }
         const group = this.buildUnitMesh(unit.family, unit.tier);
         const p = slotPosition(slot);
-        group.position.set(p.x, 0.66, p.z);
+        group.position.set(p.x, UNIT_BASE_Y, p.z);
         group.userData.slot = slot;
         this.unitRoot.add(group);
         const body = group.userData.body as THREE.Group | undefined;
@@ -713,8 +720,9 @@ export class Diorama {
       node.group.userData.slot = slot;
       node.group.position.x = THREE.MathUtils.damp(node.group.position.x, p.x, 14, dt);
       node.group.position.z = THREE.MathUtils.damp(node.group.position.z, p.z, 14, dt);
-      const bob = Math.sin(this.time * 2.1 + node.bobSeed) * 0.05;
-      node.group.position.y = 0.66 + bob;
+      // 받침 바닥이 타일 윗면(0.635) 아래로 내려가지 않게 위쪽으로만 0~0.05 띄운다
+      const bob = (Math.sin(this.time * 2.1 + node.bobSeed) + 1) * 0.025;
+      node.group.position.y = UNIT_BASE_Y + bob;
 
       if (unit.cd > node.lastCd + 0.0005) node.attackAt = this.time;
       node.lastCd = unit.cd;
