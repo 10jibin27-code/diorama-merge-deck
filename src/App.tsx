@@ -136,6 +136,9 @@ export default function App() {
     dioramaRef.current = d;
     let raf = 0;
     let last = performance.now();
+    // 치명타 히트스톱은 0.25초에 한 번만 — 후반 치명타 연타 때 화면이 뚝뚝 끊겨 보이지 않게
+    const CRIT_HITSTOP_COOLDOWN_MS = 250;
+    let lastCritStop = -Infinity;
     const loop = (now: number) => {
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
@@ -150,7 +153,10 @@ export default function App() {
         handleSound(ev);
         d.handleEvent(ev);
         if (ev.type === 'kill' && ev.kind === 'boss') store.hitstop = 0.14;
-        else if (ev.type === 'hit' && ev.crit) store.hitstop = 0.045;
+        else if (ev.type === 'hit' && ev.crit && now - lastCritStop >= CRIT_HITSTOP_COOLDOWN_MS) {
+          store.hitstop = Math.max(store.hitstop, 0.045);
+          lastCritStop = now;
+        }
         else if (ev.type === 'overdrive') store.hitstop = 0.12;
       }
       if (st.phase === 'battle') store.touch(now);

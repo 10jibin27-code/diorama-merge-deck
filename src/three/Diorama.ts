@@ -73,6 +73,9 @@ export class Diorama {
   private selectedSlot: number | null = null;
   private compatible = new Set<number>();
   private shake = 0;
+  private lastCritShake = -10;
+  /** OS '동작 줄이기' 설정이면 화면 흔들림을 끈다(멀미 방지) */
+  private reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private pointerTarget = { x: 0, y: 0 };
   private baseCam = new THREE.Vector3(11.2, 12.6, 15.6);
   private lookAt = new THREE.Vector3(0, 0.9, 0.6);
@@ -513,6 +516,7 @@ export class Diorama {
   }
 
   shakeBy(power: number) {
+    if (this.reduceMotion) return;
     this.shake = Math.min(1.25, this.shake + power);
   }
 
@@ -534,7 +538,11 @@ export class Diorama {
         this.burst(ev.x, 1.05, ev.z, FAMILIES[ev.family].color, ev.crit ? 20 : 8, ev.crit ? 4 : 2.2);
         if (ev.crit) {
           this.spawnRing(ev.x, 0.5, ev.z, FAMILIES[ev.family].color, 0.4, 2.2);
-          this.shakeBy(0.1);
+          // 치명타 흔들림도 0.25초에 한 번 — 연타 시 흔들림이 상한(1.25)에 붙어 있지 않게
+          if (this.time - this.lastCritShake >= 0.25) {
+            this.shakeBy(0.1);
+            this.lastCritShake = this.time;
+          }
         }
         break;
       }
