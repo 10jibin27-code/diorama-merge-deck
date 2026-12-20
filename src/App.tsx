@@ -93,7 +93,7 @@ export default function App() {
   const clickRef = useRef<(slot: number) => void>(() => {});
 
   const [started, setStarted] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(synth.muted);
   const [selected, setSelected] = useState<number | null>(null);
   const [held, setHeld] = useState<number | null>(null);
   const [help, setHelp] = useState(false);

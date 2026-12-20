@@ -16,13 +16,23 @@ const TIMBRE: Record<Family, Timbre> = {
 };
 
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+const MUTE_KEY = 'dm.muted';
+
+function readMuted(): boolean {
+  try {
+    return window.localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    return false; // 사파리 프라이빗 모드 등 저장소 차단 시 기본값
+  }
+}
 
 export class Synth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private lastHit = 0;
-  muted = false;
+  /** 새로고침 뒤에도 음소거 설정을 유지한다 */
+  muted = readMuted();
 
   /** 사용자 제스처(첫 클릭)에서 호출 */
   init() {
@@ -40,7 +50,7 @@ export class Synth {
     limiter.attack.value = 0.002;
     limiter.release.value = 0.18;
     const master = ctx.createGain();
-    master.gain.value = 0.85;
+    master.gain.value = this.muted ? 0.0001 : 0.85;
     master.connect(limiter);
     limiter.connect(ctx.destination);
 
@@ -52,6 +62,13 @@ export class Synth {
 
     this.ctx = ctx;
     this.master = master;
+
+    // 탭이 숨겨지면 오디오 엔진을 멈춰 배터리·백그라운드 소리를 막는다
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) void this.ctx.suspend();
+      else void this.ctx.resume();
+    });
   }
 
   private now() {
@@ -236,6 +253,11 @@ export class Synth {
 
   setMuted(m: boolean) {
     this.muted = m;
+    try {
+      window.localStorage.setItem(MUTE_KEY, m ? '1' : '0');
+    } catch {
+      // 저장 실패해도 현재 세션 음소거는 그대로 동작
+    }
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(m ? 0.0001 : 0.85, this.ctx.currentTime, 0.05);
     }
