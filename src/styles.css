@@ -1123,6 +1123,13 @@ button {
   }
 }
 
+/* 360px급: 44px 아이콘 버튼 2개가 한 줄에 들어가게 코어 바를 줄인다(HUD 3줄 줄바꿈 방지) */
+@media (max-width: 380px) {
+  .core-bar {
+    width: 36px;
+  }
+}
+
 .unit-card-actions {
   margin-top: 8px;
   display: flex;
