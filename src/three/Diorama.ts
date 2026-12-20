@@ -13,6 +13,10 @@ const TILE_SIZE = 1.95;
 const TILE_GAP = 0.12;
 /** 타일 윗면(0.635) 바로 위 — 유닛 받침 바닥 높이 */
 const UNIT_BASE_Y = 0.645;
+// 가로: 대각선 아이소메트릭 / 세로(9:16): 정면에서 내려다봐 게이트(위)→보드→코어(아래)가 한 화면에 들어오게
+// 세로 값은 390×844(노치 47·홈바 34)·360×740에서 보드가 HUD와 하단 독 사이, 게이트·코어가 화면 안에 오도록 수치 탐색한 결과
+const CAM_LANDSCAPE = { pos: new THREE.Vector3(11.2, 12.6, 15.6), look: new THREE.Vector3(0, 0.9, 0.6), fov: 38 };
+const CAM_PORTRAIT = { pos: new THREE.Vector3(0, 9.65, 15.74), look: new THREE.Vector3(0, 0.9, 1.75), fov: 52 };
 
 interface UnitNode {
   group: THREE.Group;
@@ -100,8 +104,8 @@ export class Diorama {
   /** OS '동작 줄이기' 설정이면 화면 흔들림을 끈다(멀미 방지) */
   private reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private pointerTarget = { x: 0, y: 0 };
-  private baseCam = new THREE.Vector3(11.2, 12.6, 15.6);
-  private lookAt = new THREE.Vector3(0, 0.9, 0.6);
+  private baseCam = CAM_LANDSCAPE.pos.clone();
+  private lookAt = CAM_LANDSCAPE.look.clone();
   private modelSources = new Map<string, string>();
   private unitModelCache = new Map<string, THREE.Object3D>();
   private disposed = false;
@@ -987,7 +991,10 @@ export class Diorama {
     const h = this.container.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.fov = w / h < 0.85 ? 52 : 38;
+    const preset = w / h < 0.85 ? CAM_PORTRAIT : CAM_LANDSCAPE;
+    this.baseCam.copy(preset.pos);
+    this.lookAt.copy(preset.look);
+    this.camera.fov = preset.fov;
     this.camera.updateProjectionMatrix();
   };
 
