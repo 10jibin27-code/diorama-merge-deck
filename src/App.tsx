@@ -304,10 +304,10 @@ export default function App() {
               <small>/{state.coreMaxHp}</small>
             </b>
           </div>
-          <button className="icon-btn" onClick={mute} title="소리">
+          <button className="icon-btn" onClick={mute} title="소리" aria-label={muted ? '소리 켜기' : '소리 끄기'}>
             {muted ? '🔇' : '🔊'}
           </button>
-          <button className="icon-btn" onClick={() => setHelp((v) => !v)} title="규칙">
+          <button className="icon-btn" onClick={() => setHelp((v) => !v)} title="규칙" aria-label="규칙 보기">
             ?
           </button>
         </div>

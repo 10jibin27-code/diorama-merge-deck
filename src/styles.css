@@ -311,8 +311,8 @@ button {
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -599,6 +599,7 @@ button {
   border: 1px solid rgba(160, 180, 255, 0.28);
   background: rgba(255, 255, 255, 0.06);
   border-radius: 12px;
+  min-height: 44px;
   padding: 10px 16px;
   font-size: 12.5px;
   font-weight: 700;
@@ -1065,15 +1066,19 @@ button {
     font-size: 18px;
   }
   .toast {
-    bottom: calc(210px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(222px + env(safe-area-inset-bottom, 0px));
     font-size: 10.5px;
     white-space: normal;
     text-align: center;
   }
   .unit-card {
     right: calc(10px + env(safe-area-inset-right, 0px));
-    bottom: calc(210px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(222px + env(safe-area-inset-bottom, 0px));
     width: 176px;
+  }
+  /* 유닛 카드와 토스트가 같은 줄에 겹치므로 카드가 열려 있는 동안 토스트를 숨긴다 */
+  .app:has(.unit-card) .toast {
+    opacity: 0;
   }
   .relic-grid {
     grid-template-columns: 1fr;
@@ -1101,7 +1106,8 @@ button {
 }
 
 .mini-btn {
-  padding: 5px 10px;
+  min-height: 44px;
+  padding: 5px 12px;
   border-radius: 8px;
   border: 1px solid rgba(255, 215, 106, 0.4);
   background: rgba(255, 215, 106, 0.12);
@@ -1174,6 +1180,8 @@ button {
 }
 
 .legal a {
+  display: inline-block;
+  padding: 15px 8px;
   color: var(--dim);
   text-decoration: underline;
   text-underline-offset: 2px;
