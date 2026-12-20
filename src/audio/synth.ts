@@ -3,6 +3,7 @@
 // (설계서 §7 사운드 스펙과 1:1 대응)
 // ─────────────────────────────────────────────────────────────
 import type { Family } from '../game/types';
+import { createRng } from '../game/rng';
 
 type Timbre = { wave: OscillatorType; freq: number; decay: number; gain: number; noise: number; detune: number };
 
@@ -31,6 +32,8 @@ export class Synth {
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private lastHit = 0;
+  /** 노이즈 버퍼·타격음 지터 전용 결정론 RNG */
+  private rng = createRng(0xa0d10);
   /** 새로고침 뒤에도 음소거 설정을 유지한다 */
   muted = readMuted();
 
@@ -57,7 +60,7 @@ export class Synth {
     const len = Math.floor(ctx.sampleRate * 0.4);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i += 1) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+    for (let i = 0; i < len; i += 1) data[i] = (this.rng.next() * 2 - 1) * Math.pow(1 - i / len, 2.2);
     this.noiseBuffer = buf;
 
     this.ctx = ctx;
@@ -141,7 +144,7 @@ export class Synth {
     if (t - this.lastHit < 32) return; // 과도한 동시 발음 제한
     this.lastHit = t;
     const tb = TIMBRE[family];
-    const jitter = 1 + (Math.random() - 0.5) * 0.1;
+    const jitter = 1 + (this.rng.next() - 0.5) * 0.1;
     this.tone({
       wave: tb.wave,
       freq: tb.freq * jitter,

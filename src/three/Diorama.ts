@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Family, GameEvent, GameState } from '../game/types';
 import { FAMILIES } from '../game/data';
 import { slotPosition } from '../game/engine';
+import { createRng, type Rng } from '../game/rng';
 import { makeEnemy, makeUnit, unitAssetKey } from './procModels';
 
 const TILE_SIZE = 1.95;
@@ -102,6 +103,8 @@ export class Diorama {
   private modelSources = new Map<string, string>();
   private unitModelCache = new Map<string, THREE.Object3D>();
   private disposed = false;
+  /** 연출 전용 결정론 RNG — 게임 RNG 상태를 건드리지 않고, 같은 판은 같은 연출로 재현된다 */
+  private fx: Rng = createRng(0xd10a3a);
 
   constructor(container: HTMLElement, cb: DioramaCallbacks = {}) {
     this.container = container;
@@ -137,7 +140,7 @@ export class Diorama {
     this.buildCauseway();
 
     this.scene.add(this.island, this.unitRoot, this.enemyRoot, this.projRoot, this.fxRoot);
-    this.particles = new ParticleField(this.fxRoot);
+    this.particles = new ParticleField(this.fxRoot, this.fx);
     this.buildFloaters();
     this.buildRings();
 
@@ -177,9 +180,9 @@ export class Diorama {
     const count = 420;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i += 1) {
-      const r = 60 + Math.random() * 40;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(Math.random() * 0.9 + 0.05);
+      const r = 60 + this.fx.next() * 40;
+      const theta = this.fx.next() * Math.PI * 2;
+      const phi = Math.acos(this.fx.next() * 0.9 + 0.05);
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       pos[i * 3 + 1] = Math.abs(r * Math.cos(phi)) * 0.8 + 4;
       pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -350,8 +353,8 @@ export class Diorama {
         g.add(cone);
       }
       g.position.set(x, 0, z);
-      g.rotation.y = Math.random() * Math.PI;
-      g.scale.setScalar(0.85 + Math.random() * 0.35);
+      g.rotation.y = this.fx.next() * Math.PI;
+      g.scale.setScalar(0.85 + this.fx.next() * 0.35);
       this.island.add(g);
     }
 
@@ -363,7 +366,7 @@ export class Diorama {
     for (const [x, z] of crystalSpots) {
       const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), crystalMat);
       c.position.set(x, 0.72, z);
-      c.rotation.y = Math.random();
+      c.rotation.y = this.fx.next();
       c.scale.set(1, 1.7, 1);
       c.castShadow = true;
       this.island.add(c);
@@ -373,11 +376,11 @@ export class Diorama {
     }
 
     for (let i = 0; i < 9; i += 1) {
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + Math.random() * 0.2, 0), rockMat);
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + this.fx.next() * 0.2, 0), rockMat);
       const a = (i / 9) * Math.PI * 2 + 0.3;
-      const r = 7.0 + Math.random() * 0.5;
+      const r = 7.0 + this.fx.next() * 0.5;
       rock.position.set(Math.cos(a) * r, 0.18, Math.sin(a) * r);
-      rock.rotation.set(Math.random(), Math.random(), Math.random());
+      rock.rotation.set(this.fx.next(), this.fx.next(), this.fx.next());
       rock.castShadow = true;
       this.island.add(rock);
     }
@@ -551,7 +554,7 @@ export class Diorama {
         const big = ev.crit || ev.amount >= 600;
         this.spawnFloater(
           ev.crit ? `${label}!` : label,
-          ev.x + (Math.random() - 0.5) * 0.6,
+          ev.x + (this.fx.next() - 0.5) * 0.6,
           1.62,
           ev.z,
           ev.crit ? '#ffd76a' : col,
@@ -627,7 +630,7 @@ export class Diorama {
       case 'victory': {
         for (let i = 0; i < 5; i += 1) {
           window.setTimeout(() => {
-            this.burst((Math.random() - 0.5) * 8, 2 + Math.random() * 2, (Math.random() - 0.5) * 8, 0xffd76a, 50, 6);
+            this.burst((this.fx.next() - 0.5) * 8, 2 + this.fx.next() * 2, (this.fx.next() - 0.5) * 8, 0xffd76a, 50, 6);
           }, i * 220);
         }
         break;
@@ -699,7 +702,7 @@ export class Diorama {
           family: unit.family,
           lastCd: 1,
           attackAt: -10,
-          bobSeed: Math.random() * 6.28,
+          bobSeed: this.fx.next() * 6.28,
           halo: group.getObjectByName('tierHalo'),
           core: body?.getObjectByName('core'),
           wisps: body?.getObjectByName('wisps'),
@@ -882,9 +885,9 @@ export class Diorama {
     if (this.shake > 0.001) {
       this.shake = Math.max(0, this.shake - dt * 2.6);
       const amp = this.shake * 0.32;
-      this.camera.position.x += (Math.random() - 0.5) * amp;
-      this.camera.position.y += (Math.random() - 0.5) * amp;
-      this.camera.position.z += (Math.random() - 0.5) * amp * 0.6;
+      this.camera.position.x += (this.fx.next() - 0.5) * amp;
+      this.camera.position.y += (this.fx.next() - 0.5) * amp;
+      this.camera.position.z += (this.fx.next() - 0.5) * amp * 0.6;
     }
     this.camera.lookAt(this.lookAt);
   }
@@ -997,7 +1000,10 @@ class ParticleField {
   private count = 700;
   private tmpColor = new THREE.Color();
 
-  constructor(parent: THREE.Object3D) {
+  private fx: Rng;
+
+  constructor(parent: THREE.Object3D, fx: Rng) {
+    this.fx = fx;
     const geo = new THREE.BufferGeometry();
     this.positions = new Float32Array(this.count * 3);
     this.colors = new Float32Array(this.count * 3);
@@ -1027,13 +1033,13 @@ class ParticleField {
       const idx = this.cursor % this.count;
       this.cursor += 1;
       const d = this.data[idx];
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(Math.random() * 1.6 - 0.6);
-      const speed = power * (0.35 + Math.random() * 0.9);
+      const theta = this.fx.next() * Math.PI * 2;
+      const phi = Math.acos(this.fx.next() * 1.6 - 0.6);
+      const speed = power * (0.35 + this.fx.next() * 0.9);
       d.vx = Math.sin(phi) * Math.cos(theta) * speed;
       d.vz = Math.sin(phi) * Math.sin(theta) * speed;
       d.vy = Math.abs(Math.cos(phi)) * speed * 1.15 + 0.6;
-      d.life = 0.45 + Math.random() * 0.55;
+      d.life = 0.45 + this.fx.next() * 0.55;
       d.max = d.life;
       d.r = c.r;
       d.g = c.g;

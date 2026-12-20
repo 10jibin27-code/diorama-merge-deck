@@ -4,6 +4,7 @@ import { ACT_WAVES, FAMILIES, FAMILY_ORDER, RARITY_META, RELIC_MAP, TIER_DMG, TI
 import { GameStore } from './game/store';
 import * as engine from './game/engine';
 import { computeSynergy } from './game/synergy';
+import { createRng } from './game/rng';
 import { Diorama } from './three/Diorama';
 import { synth } from './audio/synth';
 import AdSlot from './components/AdSlot';
@@ -241,7 +242,8 @@ export default function App() {
   };
 
   const restart = () => {
-    store.restart(Math.floor(Math.random() * 1e9));
+    // 다음 판 시드는 현재 시드에서 결정론적으로 파생 — 같은 첫 시드면 재도전 순서도 재현된다
+    store.restart(createRng(store.seed).int(1e9));
     setSelected(null);
     setHeld(null);
     setStarted(true);
